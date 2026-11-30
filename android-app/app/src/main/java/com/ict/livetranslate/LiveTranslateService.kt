@@ -7,6 +7,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
@@ -21,6 +22,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.util.Base64
 import android.view.Gravity
@@ -65,8 +67,17 @@ class LiveTranslateService : Service(), DebugStore.Listener {
     private fun inputSampleRateFor(model: String): Int = if (isOpenAiModel(model)) 24000 else 16000
 
     private val running = AtomicBoolean(false)
+    private val isWsReady = AtomicBoolean(false)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val lastTxMillis = AtomicLong(0L)
+
+    private var savedApiKey: String = ""
+    private var savedModel: String = DEFAULT_MODEL
+    private var savedPrompt: String = ""
+    private var savedTryPrompt: Boolean = true
+    private var savedTryTranscription: Boolean = true
+    private var reconnectAttempts = 0
+    private var wakeLock: PowerManager.WakeLock? = null
 
     private var mediaProjection: MediaProjection? = null
     private val projectionCallback = object : MediaProjection.Callback() {
@@ -132,16 +143,18 @@ class LiveTranslateService : Service(), DebugStore.Listener {
             }
 
             try {
+                savedApiKey = apiKey
+                savedModel = model
+                savedPrompt = prompt
+                savedTryPrompt = prompt.isNotEmpty()
+                savedTryTranscription = true
+                reconnectAttempts = 0
+
                 startInForeground()
                 showFloatingBubbleIfAllowed()
                 startLiveSession(
                     resultCode = resultCode,
-                    resultData = resultData,
-                    apiKey = apiKey,
-                    model = model,
-                    prompt = prompt,
-                    tryPrompt = prompt.isNotEmpty(),
-                    tryTranscription = true
+                    resultData = resultData
                 )
             } catch (e: Exception) {
                 DebugStore.log("FATAL start error: ${e.javaClass.simpleName}: ${e.message}")
@@ -152,6 +165,31 @@ class LiveTranslateService : Service(), DebugStore.Listener {
         }
 
         return START_NOT_STICKY
+    }
+
+    private fun acquireWakeLock() {
+        if (wakeLock == null) {
+            try {
+                val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Nexsus::LiveTranslateWakeLock").apply {
+                    setReferenceCounted(false)
+                    acquire(24 * 60 * 60 * 1000L) // Keep CPU awake during live translation
+                }
+                DebugStore.log("WakeLock acquired (PARTIAL_WAKE_LOCK)")
+            } catch (e: Exception) {
+                DebugStore.log("WakeLock acquire error: ${e.message}")
+            }
+        }
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) {
+                wakeLock?.release()
+                DebugStore.log("WakeLock released")
+            }
+        } catch (_: Exception) {}
+        wakeLock = null
     }
 
     private fun startInForeground() {
@@ -179,7 +217,7 @@ class LiveTranslateService : Service(), DebugStore.Listener {
 
         val notif: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Nexsus กำลังพากย์ไทยสด")
-            .setContentText("กำลังฟังเสียงจากแอปอื่นและแปลแบบเรียลไทม์")
+            .setContentText("กำลังฟังเสียงจากแอปอื่นและแปลแบบเรียลไทม์ต่อเนื่อง")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(openPending)
             .addAction(android.R.drawable.ic_media_pause, "หยุด", stopPending)
@@ -290,12 +328,7 @@ class LiveTranslateService : Service(), DebugStore.Listener {
     @SuppressLint("MissingPermission")
     private fun startLiveSession(
         resultCode: Int,
-        resultData: Intent,
-        apiKey: String,
-        model: String,
-        prompt: String,
-        tryPrompt: Boolean,
-        tryTranscription: Boolean
+        resultData: Intent
     ) {
         try {
             if (mediaProjection == null) {
@@ -312,7 +345,8 @@ class LiveTranslateService : Service(), DebugStore.Listener {
             }
 
             running.set(true)
-            DebugStore.setStatus("กำลังเชื่อมต่อ $model ...", true)
+            acquireWakeLock()
+            DebugStore.setStatus("กำลังเชื่อมต่อ $savedModel ...", true)
 
             if (audioTrack == null) {
                 val outBufSize = AudioTrack.getMinBufferSize(
@@ -347,7 +381,7 @@ class LiveTranslateService : Service(), DebugStore.Listener {
             }
 
             if (audioRecord == null) {
-                val inputRate = inputSampleRateFor(model)
+                val inputRate = inputSampleRateFor(savedModel)
                 val captureConfig = AudioPlaybackCaptureConfiguration.Builder(projection)
                     .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
                     .addMatchingUsage(AudioAttributes.USAGE_GAME)
@@ -374,247 +408,8 @@ class LiveTranslateService : Service(), DebugStore.Listener {
                 DebugStore.log("AudioRecord ready (rate=$inputRate, state=${audioRecord?.state}, buf=$inBufSize)")
             }
 
-            val useOpenAi = isOpenAiModel(model)
-            val actualModel = model.removePrefix("openai:")
-            val wsUrl = if (useOpenAi) {
-                "wss://api.openai.com/v1/realtime?model=$actualModel"
-            } else {
-                "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$apiKey"
-            }
-            val connectStartMs = System.currentTimeMillis()
-            val reqBuilder = Request.Builder().url(wsUrl)
-            if (useOpenAi) {
-                reqBuilder
-                    .addHeader("Authorization", "Bearer $apiKey")
-                    .addHeader("OpenAI-Beta", "realtime=v1")
-            }
-            val request = reqBuilder.build()
-
-            webSocket = httpClient.newWebSocket(request, object : WebSocketListener() {
-                private var setupDone = false
-                private var rxAudioCount = 0
-
-                override fun onOpen(ws: WebSocket, response: Response) {
-                    val handshakeMs = System.currentTimeMillis() - connectStartMs
-                    DebugStore.setLatency(handshakeMs)
-                    DebugStore.log("WS connected (${handshakeMs}ms), sending setup (openAi=$useOpenAi, prompt=$tryPrompt)")
-
-                    lastTxMillis.set(System.currentTimeMillis())
-                    if (useOpenAi) {
-                        val instructions = if (prompt.isNotEmpty()) {
-                            prompt
-                        } else {
-                            "Translate all spoken English into natural spoken Thai in real-time."
-                        }
-                        val sessionObj = JSONObject()
-                            .put("modalities", JSONArray().put("audio").put("text"))
-                            .put("instructions", instructions)
-                            .put("input_audio_format", "pcm16")
-                            .put("output_audio_format", "pcm16")
-                            .put(
-                                "turn_detection",
-                                JSONObject()
-                                    .put("type", "server_vad")
-                                    .put("threshold", 0.45)
-                                    .put("prefix_padding_ms", 200)
-                                    .put("silence_duration_ms", 350)
-                            )
-                        ws.send(
-                            JSONObject()
-                                .put("type", "session.update")
-                                .put("session", sessionObj)
-                                .toString()
-                        )
-                        setupDone = true
-                        DebugStore.setStatus("กำลังพากย์ไทยสด (OpenAI Realtime)!", true)
-                        startAudioCaptureLoop(ws, isOpenAi = true)
-                        return
-                    }
-
-                    val genConfig = JSONObject()
-                        .put("responseModalities", JSONArray().put("AUDIO"))
-                        .put(
-                            "translationConfig",
-                            JSONObject().put("targetLanguageCode", "th")
-                        )
-
-                    val setupObj = JSONObject().apply {
-                        put("model", actualModel)
-                        put("generationConfig", genConfig)
-                        if (tryTranscription) {
-                            put("outputAudioTranscription", JSONObject())
-                            put("inputAudioTranscription", JSONObject())
-                        }
-                        if (tryPrompt && prompt.isNotEmpty()) {
-                            put(
-                                "systemInstruction",
-                                JSONObject().put(
-                                    "parts",
-                                    JSONArray().put(JSONObject().put("text", prompt))
-                                )
-                            )
-                        }
-                    }
-                    ws.send(JSONObject().put("setup", setupObj).toString())
-                }
-
-                override fun onMessage(ws: WebSocket, text: String) {
-                    handleServerJson(text, ws)
-                }
-
-                override fun onMessage(ws: WebSocket, bytes: ByteString) {
-                    handleServerJson(bytes.utf8(), ws)
-                }
-
-                private fun handleServerJson(raw: String, ws: WebSocket) {
-                    try {
-                        val json = JSONObject(raw)
-                        if (useOpenAi) {
-                            when (json.optString("type")) {
-                                "error" -> {
-                                    val msg = json.optJSONObject("error")?.optString("message") ?: raw.take(200)
-                                    DebugStore.log("OpenAI error: $msg")
-                                    DebugStore.setStatus("OpenAI Error: $msg", false)
-                                    stopEverything()
-                                    stopSelf()
-                                }
-                                "response.audio.delta" -> {
-                                    val b64 = json.optString("delta")
-                                    if (b64.isNotEmpty()) {
-                                        val txTs = lastTxMillis.get()
-                                        if (txTs > 0) DebugStore.setLatency((System.currentTimeMillis() - txTs).coerceIn(1L, 9999L))
-                                        val pcm = Base64.decode(b64, Base64.DEFAULT)
-                                        if (!DebugStore.isMuted) audioTrack?.write(pcm, 0, pcm.size)
-                                    }
-                                }
-                                "response.audio_transcript.delta" -> {
-                                    val txt = json.optString("delta")
-                                    if (txt.isNotEmpty()) DebugStore.appendTranscript(txt)
-                                }
-                            }
-                            return
-                        }
-
-                        if (json.has("error")) {
-                            val errObj = json.optJSONObject("error")
-                            val msg = errObj?.optString("message") ?: raw.take(200)
-                            DebugStore.log("Server JSON error: $msg")
-                            DebugStore.setStatus("Gemini Error: $msg", false)
-                            stopEverything()
-                            stopSelf()
-                            return
-                        }
-                        if (json.has("setupComplete") && !setupDone) {
-                            setupDone = true
-                            val rtt = System.currentTimeMillis() - lastTxMillis.get()
-                            DebugStore.setLatency(rtt)
-                            DebugStore.log("setupComplete (${rtt}ms)! Capturing audio...")
-                            DebugStore.setStatus("กำลังพากย์ไทยสด! เปิด YouTube / IG ฟังได้เลย", true)
-                            startAudioCaptureLoop(ws, isOpenAi = false)
-                            return
-                        }
-
-                        val serverContent = json.optJSONObject("serverContent") ?: return
-
-                        // Measure latency from last audio chunk sent to server response
-                        val txTs = lastTxMillis.get()
-                        if (txTs > 0) {
-                            val delay = (System.currentTimeMillis() - txTs).coerceIn(1L, 9999L)
-                            DebugStore.setLatency(delay)
-                        }
-
-                        // 1. Live output transcription (translated Thai text)
-                        val outTx = serverContent.optJSONObject("outputTranscription")
-                        if (outTx != null) {
-                            val t = outTx.optString("text")
-                            if (t.isNotEmpty()) {
-                                DebugStore.appendTranscript(t)
-                            }
-                        }
-
-                        // 2. Audio & any inline text parts
-                        val modelTurn = serverContent.optJSONObject("modelTurn")
-                        val parts = modelTurn?.optJSONArray("parts")
-                        if (parts != null) {
-                            for (i in 0 until parts.length()) {
-                                val part = parts.getJSONObject(i)
-                                val inlineData = part.optJSONObject("inlineData")
-                                if (inlineData != null) {
-                                    val b64 = inlineData.optString("data")
-                                    if (b64.isNotEmpty()) {
-                                        val pcm = Base64.decode(b64, Base64.DEFAULT)
-                                        if (!DebugStore.isMuted) {
-                                            audioTrack?.write(pcm, 0, pcm.size)
-                                        }
-                                        rxAudioCount++
-                                        if (rxAudioCount == 1 || rxAudioCount % 80 == 0) {
-                                            DebugStore.log("RX Thai audio chunks: $rxAudioCount")
-                                        }
-                                    }
-                                }
-                                val txt = part.optString("text")
-                                if (txt.isNotEmpty()) {
-                                    DebugStore.appendTranscript(txt)
-                                }
-                            }
-                        }
-                    } catch (e: Exception) {
-                        DebugStore.log("JSON parse err: ${e.message}")
-                    }
-                }
-
-                override fun onClosing(ws: WebSocket, code: Int, reason: String) {
-                    DebugStore.log("WebSocket onClosing: code=$code reason=$reason")
-                    if (running.get() && code == 1007) {
-                        if (tryTranscription && reason.contains("Transcription", ignoreCase = true)) {
-                            DebugStore.log("Retrying without audioTranscription due to 1007...")
-                            ws.cancel()
-                            mainHandler.post {
-                                startLiveSession(
-                                    resultCode, resultData, apiKey, model, prompt,
-                                    tryPrompt = tryPrompt, tryTranscription = false
-                                )
-                            }
-                            return
-                        }
-                        if (tryPrompt) {
-                            DebugStore.log("Retrying without systemInstruction due to 1007...")
-                            ws.cancel()
-                            mainHandler.post {
-                                startLiveSession(
-                                    resultCode, resultData, apiKey, model, prompt,
-                                    tryPrompt = false, tryTranscription = tryTranscription
-                                )
-                            }
-                            return
-                        }
-                    }
-                    if (running.get()) {
-                        DebugStore.setStatus("ตัดการเชื่อมต่อ ($code: $reason)", false)
-                        stopEverything()
-                        stopSelf()
-                    }
-                }
-
-                override fun onClosed(ws: WebSocket, code: Int, reason: String) {
-                    DebugStore.log("WebSocket onClosed: code=$code reason=$reason")
-                    if (running.get()) {
-                        DebugStore.setStatus("การเชื่อมต่อถูกปิด ($code: $reason)", false)
-                        stopEverything()
-                        stopSelf()
-                    }
-                }
-
-                override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
-                    val codeInfo = response?.let { "HTTP ${it.code} ${it.message}" } ?: "no-http"
-                    DebugStore.log("WebSocket onFailure ($codeInfo): ${t.message}")
-                    if (running.get()) {
-                        DebugStore.setStatus("เชื่อมต่อไม่สำเร็จ: ${t.message}", false)
-                        stopEverything()
-                        stopSelf()
-                    }
-                }
-            })
+            startAudioCaptureLoop()
+            connectWebSocket(isReconnect = false)
         } catch (e: Exception) {
             DebugStore.log("startLiveSession exception: ${e.message}")
             DebugStore.setStatus("เกิดข้อผิดพลาด: ${e.message}", false)
@@ -623,39 +418,336 @@ class LiveTranslateService : Service(), DebugStore.Listener {
         }
     }
 
-    private fun startAudioCaptureLoop(ws: WebSocket, isOpenAi: Boolean = false) {
+    private val reconnectRunnable = Runnable {
+        if (!running.get()) return@Runnable
+        connectWebSocket(isReconnect = true)
+    }
+
+    private fun scheduleReconnect(delayMs: Long) {
+        if (!running.get()) return
+        isWsReady.set(false)
+        mainHandler.removeCallbacks(reconnectRunnable)
+        mainHandler.postDelayed(reconnectRunnable, delayMs)
+    }
+
+    private fun connectWebSocket(isReconnect: Boolean) {
+        if (!running.get()) return
+
+        isWsReady.set(false)
+        val apiKey = savedApiKey
+        val model = savedModel
+        val prompt = savedPrompt
+        val tryPrompt = savedTryPrompt
+        val tryTranscription = savedTryTranscription
+
+        val useOpenAi = isOpenAiModel(model)
+        val actualModel = model.removePrefix("openai:")
+        val wsUrl = if (useOpenAi) {
+            "wss://api.openai.com/v1/realtime?model=$actualModel"
+        } else {
+            "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$apiKey"
+        }
+
+        val connectStartMs = System.currentTimeMillis()
+        val reqBuilder = Request.Builder().url(wsUrl)
+        if (useOpenAi) {
+            reqBuilder
+                .addHeader("Authorization", "Bearer $apiKey")
+                .addHeader("OpenAI-Beta", "realtime=v1")
+        }
+        val request = reqBuilder.build()
+
+        if (isReconnect) {
+            DebugStore.setStatus("กำลังต่ออายุเซสชันอัตโนมัติ...", true)
+            DebugStore.log("Auto-reconnecting WebSocket to $actualModel (attempt ${reconnectAttempts + 1})...")
+        }
+
+        try {
+            webSocket?.close(1000, "Reconnecting")
+        } catch (_: Exception) {}
+
+        webSocket = httpClient.newWebSocket(request, object : WebSocketListener() {
+            private var setupDone = false
+            private var rxAudioCount = 0
+
+            override fun onOpen(ws: WebSocket, response: Response) {
+                if (!running.get()) {
+                    ws.close(1000, "Stopped")
+                    return
+                }
+                val handshakeMs = System.currentTimeMillis() - connectStartMs
+                DebugStore.setLatency(handshakeMs)
+                DebugStore.log("WS connected (${handshakeMs}ms), sending setup (openAi=$useOpenAi, prompt=$tryPrompt)")
+                reconnectAttempts = 0
+
+                lastTxMillis.set(System.currentTimeMillis())
+                if (useOpenAi) {
+                    val instructions = if (prompt.isNotEmpty()) {
+                        prompt
+                    } else {
+                        "Translate all spoken English into natural spoken Thai in real-time."
+                    }
+                    val sessionObj = JSONObject()
+                        .put("modalities", JSONArray().put("audio").put("text"))
+                        .put("instructions", instructions)
+                        .put("input_audio_format", "pcm16")
+                        .put("output_audio_format", "pcm16")
+                        .put(
+                            "turn_detection",
+                            JSONObject()
+                                .put("type", "server_vad")
+                                .put("threshold", 0.45)
+                                .put("prefix_padding_ms", 200)
+                                .put("silence_duration_ms", 350)
+                        )
+                    ws.send(
+                        JSONObject()
+                            .put("type", "session.update")
+                            .put("session", sessionObj)
+                            .toString()
+                    )
+                    setupDone = true
+                    isWsReady.set(true)
+                    DebugStore.setStatus("กำลังพากย์ไทยสด (OpenAI Realtime)!", true)
+                    return
+                }
+
+                val genConfig = JSONObject()
+                    .put("responseModalities", JSONArray().put("AUDIO"))
+                    .put(
+                        "translationConfig",
+                        JSONObject().put("targetLanguageCode", "th")
+                    )
+
+                val setupObj = JSONObject().apply {
+                    put("model", actualModel)
+                    put("generationConfig", genConfig)
+                    if (tryTranscription) {
+                        put("outputAudioTranscription", JSONObject())
+                        put("inputAudioTranscription", JSONObject())
+                    }
+                    if (tryPrompt && prompt.isNotEmpty()) {
+                        put(
+                            "systemInstruction",
+                            JSONObject().put(
+                                "parts",
+                                JSONArray().put(JSONObject().put("text", prompt))
+                            )
+                        )
+                    }
+                }
+                ws.send(JSONObject().put("setup", setupObj).toString())
+            }
+
+            override fun onMessage(ws: WebSocket, text: String) {
+                handleServerJson(text, ws)
+            }
+
+            override fun onMessage(ws: WebSocket, bytes: ByteString) {
+                handleServerJson(bytes.utf8(), ws)
+            }
+
+            private fun handleServerJson(raw: String, ws: WebSocket) {
+                try {
+                    val json = JSONObject(raw)
+                    if (useOpenAi) {
+                        when (json.optString("type")) {
+                            "error" -> {
+                                val msg = json.optJSONObject("error")?.optString("message") ?: raw.take(200)
+                                DebugStore.log("OpenAI error: $msg")
+                                DebugStore.setStatus("OpenAI Error: $msg", false)
+                                stopEverything()
+                                stopSelf()
+                            }
+                            "response.audio.delta" -> {
+                                val b64 = json.optString("delta")
+                                if (b64.isNotEmpty()) {
+                                    val txTs = lastTxMillis.get()
+                                    if (txTs > 0) DebugStore.setLatency((System.currentTimeMillis() - txTs).coerceIn(1L, 9999L))
+                                    val pcm = Base64.decode(b64, Base64.DEFAULT)
+                                    if (!DebugStore.isMuted) audioTrack?.write(pcm, 0, pcm.size)
+                                }
+                            }
+                            "response.audio_transcript.delta" -> {
+                                val txt = json.optString("delta")
+                                if (txt.isNotEmpty()) DebugStore.appendTranscript(txt)
+                            }
+                        }
+                        return
+                    }
+
+                    if (json.has("error")) {
+                        val errObj = json.optJSONObject("error")
+                        val msg = errObj?.optString("message") ?: raw.take(200)
+                        DebugStore.log("Server JSON error: $msg")
+                        DebugStore.setStatus("Gemini Error: $msg", false)
+                        if (msg.contains("API key", ignoreCase = true) || msg.contains("quota", ignoreCase = true)) {
+                            stopEverything()
+                            stopSelf()
+                        } else {
+                            scheduleReconnect(1000L)
+                        }
+                        return
+                    }
+
+                    if (json.has("setupComplete") && !setupDone) {
+                        setupDone = true
+                        isWsReady.set(true)
+                        val rtt = System.currentTimeMillis() - lastTxMillis.get()
+                        DebugStore.setLatency(rtt)
+                        DebugStore.log("setupComplete (${rtt}ms)! Capturing & translating audio...")
+                        DebugStore.setStatus("กำลังพากย์ไทยสด! เปิด YouTube / IG ฟังได้เลย", true)
+                        return
+                    }
+
+                    if (json.has("goAway")) {
+                        DebugStore.log("Server sent goAway (session timeout approaching). Will reconnect smoothly.")
+                    }
+
+                    val serverContent = json.optJSONObject("serverContent") ?: return
+
+                    val txTs = lastTxMillis.get()
+                    if (txTs > 0) {
+                        val delay = (System.currentTimeMillis() - txTs).coerceIn(1L, 9999L)
+                        DebugStore.setLatency(delay)
+                    }
+
+                    val outTx = serverContent.optJSONObject("outputTranscription")
+                    if (outTx != null) {
+                        val t = outTx.optString("text")
+                        if (t.isNotEmpty()) {
+                            DebugStore.appendTranscript(t)
+                        }
+                    }
+
+                    val modelTurn = serverContent.optJSONObject("modelTurn")
+                    val parts = modelTurn?.optJSONArray("parts")
+                    if (parts != null) {
+                        for (i in 0 until parts.length()) {
+                            val part = parts.getJSONObject(i)
+                            val inlineData = part.optJSONObject("inlineData")
+                            if (inlineData != null) {
+                                val b64 = inlineData.optString("data")
+                                if (b64.isNotEmpty()) {
+                                    val pcm = Base64.decode(b64, Base64.DEFAULT)
+                                    if (!DebugStore.isMuted) {
+                                        audioTrack?.write(pcm, 0, pcm.size)
+                                    }
+                                    rxAudioCount++
+                                    if (rxAudioCount == 1 || rxAudioCount % 80 == 0) {
+                                        DebugStore.log("RX Thai audio chunks: $rxAudioCount")
+                                    }
+                                }
+                            }
+                            val txt = part.optString("text")
+                            if (txt.isNotEmpty()) {
+                                DebugStore.appendTranscript(txt)
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    DebugStore.log("JSON parse err: ${e.message}")
+                }
+            }
+
+            override fun onClosing(ws: WebSocket, code: Int, reason: String) {
+                DebugStore.log("WebSocket onClosing: code=$code reason=$reason")
+                if (running.get()) {
+                    isWsReady.set(false)
+                    if (code == 1007) {
+                        if (savedTryTranscription && reason.contains("Transcription", ignoreCase = true)) {
+                            DebugStore.log("Retrying without audioTranscription due to 1007...")
+                            savedTryTranscription = false
+                            scheduleReconnect(200L)
+                            return
+                        }
+                        if (savedTryPrompt) {
+                            DebugStore.log("Retrying without systemInstruction due to 1007...")
+                            savedTryPrompt = false
+                            scheduleReconnect(200L)
+                            return
+                        }
+                    }
+                    // Server 10-minute timeout or normal close
+                    DebugStore.log("Server session ended ($code: $reason). Auto-reconnecting seamlessly...")
+                    scheduleReconnect(300L)
+                }
+            }
+
+            override fun onClosed(ws: WebSocket, code: Int, reason: String) {
+                DebugStore.log("WebSocket onClosed: code=$code reason=$reason")
+                if (running.get()) {
+                    isWsReady.set(false)
+                    DebugStore.log("WebSocket closed ($code). Auto-reconnecting seamlessly...")
+                    scheduleReconnect(300L)
+                }
+            }
+
+            override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
+                val codeInfo = response?.let { "HTTP ${it.code} ${it.message}" } ?: "no-http"
+                DebugStore.log("WebSocket onFailure ($codeInfo): ${t.message}")
+                if (running.get()) {
+                    isWsReady.set(false)
+                    if (response?.code == 400 || response?.code == 401 || response?.code == 403) {
+                        DebugStore.setStatus("API Key ไม่ถูกต้องหรือไม่มีสิทธิ์ ($codeInfo)", false)
+                        stopEverything()
+                        stopSelf()
+                        return
+                    }
+                    reconnectAttempts++
+                    val delay = (reconnectAttempts * 1000L).coerceAtMost(5000L)
+                    DebugStore.setStatus("กำลังเชื่อมต่อใหม่ (รอบที่ $reconnectAttempts ใน ${delay}ms)...", true)
+                    scheduleReconnect(delay)
+                }
+            }
+        })
+    }
+
+    private fun startAudioCaptureLoop() {
         if (captureThread != null) return
         val rec = audioRecord ?: return
-        rec.startRecording()
+        try {
+            rec.startRecording()
+        } catch (e: Exception) {
+            DebugStore.log("startRecording error: ${e.message}")
+            return
+        }
 
         captureThread = Thread {
             val buffer = ByteArray(1024) // 32ms at 16kHz (or ~21ms at 24kHz) for lower latency
             while (running.get()) {
                 val read = rec.read(buffer, 0, buffer.size)
                 if (read > 0) {
-                    val b64 = Base64.encodeToString(buffer, 0, read, Base64.NO_WRAP)
-                    lastTxMillis.set(System.currentTimeMillis())
-                    if (isOpenAi) {
-                        val payload = JSONObject()
-                            .put("type", "input_audio_buffer.append")
-                            .put("audio", b64)
-                        ws.send(payload.toString())
-                    } else {
-                        val chunk = JSONObject()
-                            .put("mimeType", "audio/pcm;rate=16000")
-                            .put("data", b64)
-                        val payload = JSONObject().put(
-                            "realtimeInput",
-                            JSONObject().put("mediaChunks", JSONArray().put(chunk))
-                        )
-                        ws.send(payload.toString())
+                    val ws = webSocket
+                    if (ws != null && isWsReady.get()) {
+                        val b64 = Base64.encodeToString(buffer, 0, read, Base64.NO_WRAP)
+                        lastTxMillis.set(System.currentTimeMillis())
+                        val isOpenAi = isOpenAiModel(savedModel)
+                        if (isOpenAi) {
+                            val payload = JSONObject()
+                                .put("type", "input_audio_buffer.append")
+                                .put("audio", b64)
+                            ws.send(payload.toString())
+                        } else {
+                            val chunk = JSONObject()
+                                .put("mimeType", "audio/pcm;rate=16000")
+                                .put("data", b64)
+                            val payload = JSONObject().put(
+                                "realtimeInput",
+                                JSONObject().put("mediaChunks", JSONArray().put(chunk))
+                            )
+                            ws.send(payload.toString())
+                        }
                     }
                 } else if (read < 0) {
                     DebugStore.log("AudioRecord.read error: $read")
                     break
                 }
             }
-        }.apply { start() }
+        }.apply {
+            name = "Nexsus-AudioCapture"
+            start()
+        }
     }
 
     private fun removeFloatingBubble() {
@@ -672,6 +764,9 @@ class LiveTranslateService : Service(), DebugStore.Listener {
 
     private fun stopEverything() {
         running.set(false)
+        isWsReady.set(false)
+        mainHandler.removeCallbacks(reconnectRunnable)
+        releaseWakeLock()
         removeFloatingBubble()
         try {
             captureThread?.interrupt()
