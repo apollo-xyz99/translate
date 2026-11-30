@@ -652,33 +652,55 @@ class LiveTranslateService : Service(), DebugStore.Listener {
 
             override fun onClosing(ws: WebSocket, code: Int, reason: String) {
                 DebugStore.log("WebSocket onClosing: code=$code reason=$reason")
-                if (running.get()) {
-                    isWsReady.set(false)
-                    if (code == 1007) {
-                        if (savedTryTranscription && reason.contains("Transcription", ignoreCase = true)) {
-                            DebugStore.log("Retrying without audioTranscription due to 1007...")
-                            savedTryTranscription = false
-                            scheduleReconnect(200L)
-                            return
-                        }
-                        if (savedTryPrompt) {
-                            DebugStore.log("Retrying without systemInstruction due to 1007...")
-                            savedTryPrompt = false
-                            scheduleReconnect(200L)
-                            return
-                        }
+                if (!running.get()) return
+                isWsReady.set(false)
+
+                // 1. Quota / Billing / Auth / Policy violation errors: DO NOT RECONNECT, report to user
+                if (code == 1008 || reason.contains("free tier", ignoreCase = true) || reason.contains("billing", ignoreCase = true) || reason.contains("quota", ignoreCase = true)) {
+                    val alert = if (reason.contains("free tier", ignoreCase = true) || reason.contains("billing", ignoreCase = true)) {
+                        "โหมดฟรีหมดโควต้า: ต้องเปิด Billing (Pay-as-you-go) ใน Google AI Studio จึงจะใช้ Live แปลสดได้"
+                    } else {
+                        "โควต้าใช้งานเกินกำหนดหรือติดนโยบาย ($code: $reason)"
                     }
-                    // Server 10-minute timeout or normal close
-                    DebugStore.log("Server session ended ($code: $reason). Auto-reconnecting seamlessly...")
-                    scheduleReconnect(300L)
+                    DebugStore.log("FATAL policy/billing error: $alert")
+                    DebugStore.setStatus(alert, false)
+                    stopEverything()
+                    stopSelf()
+                    return
                 }
+
+                // 2. Unsupported parameters (fallback retry)
+                if (code == 1007) {
+                    if (savedTryTranscription && reason.contains("Transcription", ignoreCase = true)) {
+                        DebugStore.log("Retrying without audioTranscription due to 1007...")
+                        savedTryTranscription = false
+                        scheduleReconnect(200L)
+                        return
+                    }
+                    if (savedTryPrompt) {
+                        DebugStore.log("Retrying without systemInstruction due to 1007...")
+                        savedTryPrompt = false
+                        scheduleReconnect(200L)
+                        return
+                    }
+                }
+
+                // 3. Normal session timeout (10-minute server limit: code 1000 or 1001)
+                DebugStore.log("Server session ended ($code: $reason). Auto-reconnecting seamlessly...")
+                scheduleReconnect(300L)
             }
 
             override fun onClosed(ws: WebSocket, code: Int, reason: String) {
                 DebugStore.log("WebSocket onClosed: code=$code reason=$reason")
-                if (running.get()) {
-                    isWsReady.set(false)
-                    DebugStore.log("WebSocket closed ($code). Auto-reconnecting seamlessly...")
+                if (!running.get()) return
+                isWsReady.set(false)
+                // If closing was not already handled
+                if (code == 1008 || reason.contains("free tier", ignoreCase = true) || reason.contains("billing", ignoreCase = true)) {
+                    stopEverything()
+                    stopSelf()
+                    return
+                }
+                if (code == 1000 || code == 1001) {
                     scheduleReconnect(300L)
                 }
             }
