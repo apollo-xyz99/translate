@@ -1,0 +1,48 @@
+[15:08:42.160] Nexsus ACTION_START received
+[15:08:42.195] MediaProjection ready
+[15:08:42.197] WakeLock acquired (PARTIAL_WAKE_LOCK)
+[15:08:42.211] WifiLock acquired
+[15:08:42.211] STATUS: กำลังเชื่อมต่อ models/gemini-3.5-live-translate-preview ...
+[15:08:42.235] AudioTrack low-latency ready (24kHz, buf=4096)
+[15:08:42.360] AudioRecord ready (rate=16000, state=1, buf=2048)
+[15:08:42.887] WS connected (325ms), sending setup (openAi=false, prompt=true)
+[15:08:43.203] setupComplete (314ms)! Capturing & translating audio...
+[15:08:43.204] STATUS: กำลังพากย์ไทยสด! เปิด YouTube / IG ฟังได้เลย
+[15:08:46.746] RX Thai audio chunks: 1
+[15:09:06.483] RX Thai audio chunks: 80
+[15:09:26.475] RX Thai audio chunks: 160
+[15:09:46.477] RX Thai audio chunks: 240
+[15:10:06.486] RX Thai audio chunks: 320
+[15:10:26.472] RX Thai audio chunks: 400
+[15:10:46.497] RX Thai audio chunks: 480
+[15:11:06.486] RX Thai audio chunks: 560
+[15:11:26.476] RX Thai audio chunks: 640
+[15:11:46.496] RX Thai audio chunks: 720
+[15:12:06.485] RX Thai audio chunks: 800
+[15:12:26.474] RX Thai audio chunks: 880
+[15:12:46.494] RX Thai audio chunks: 960
+[15:13:06.484] RX Thai audio chunks: 1040
+[15:13:26.488] RX Thai audio chunks: 1120
+[15:13:46.483] RX Thai audio chunks: 1200
+[15:14:06.473] RX Thai audio chunks: 1280
+[15:14:26.483] RX Thai audio chunks: 1360
+[15:14:46.485] RX Thai audio chunks: 1440
+[15:15:06.474] RX Thai audio chunks: 1520
+[15:15:26.494] RX Thai audio chunks: 1600
+[15:15:46.482] RX Thai audio chunks: 1680
+[15:16:06.485] RX Thai audio chunks: 1760
+[15:16:26.485] RX Thai audio chunks: 1840
+[15:16:46.473] RX Thai audio chunks: 1920
+[15:17:06.484] RX Thai audio chunks: 2000
+[15:17:26.486] RX Thai audio chunks: 2080
+[15:17:43.485] Server sent goAway (session timeout approaching). Will reconnect smoothly.
+[15:17:46.474] RX Thai audio chunks: 2160
+[15:18:06.486] RX Thai audio chunks: 2240
+[15:18:26.475] RX Thai audio chunks: 2320
+[15:18:33.670] WebSocket onClosing: code=1008 reason=Connection aborted because the client failed to close the connection after receiving a GoAway signal once the session durat
+[15:18:33.672] FATAL policy/billing error: โควต้าใช้งานเกินกำหนดหรือติดนโยบาย (1008: Connection aborted because the client failed to close the connection after receiving a GoAway signal once the session durat)
+[15:18:33.672] STATUS: โควต้าใช้งานเกินกำหนดหรือติดนโยบาย (1008: Connection aborted because the client failed to close the connection after receiving a GoAway signal once the session durat)
+[15:18:33.675] WakeLock released
+[15:18:33.676] WifiLock released
+[15:18:34.023] STATUS: หยุดการทำงานแล้ว
+[15:18:34.044] STATUS: หยุดการทำงานแล้ว
