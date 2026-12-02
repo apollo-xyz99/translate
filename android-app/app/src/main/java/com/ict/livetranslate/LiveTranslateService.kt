@@ -44,6 +44,7 @@ import okio.ByteString
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -109,8 +110,10 @@ class LiveTranslateService : Service(), DebugStore.Listener {
     private var btnFloatMute: Button? = null
 
     // Prefer IPv4 first so OkHttp doesn't stall on broken ISP IPv6 routes during reconnect
-    private val ipv4FirstDns = Dns { hostname ->
-        Dns.SYSTEM.lookup(hostname).sortedBy { if (it is Inet4Address) 0 else 1 }
+    private val ipv4FirstDns = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+            return Dns.SYSTEM.lookup(hostname).sortedBy { if (it is Inet4Address) 0 else 1 }
+        }
     }
 
     private val httpClient = OkHttpClient.Builder()
