@@ -18,6 +18,7 @@ import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -33,6 +34,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -41,6 +43,7 @@ import okhttp3.WebSocketListener
 import okio.ByteString
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.Inet4Address
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -78,6 +81,7 @@ class LiveTranslateService : Service(), DebugStore.Listener {
     private var savedTryTranscription: Boolean = true
     private var reconnectAttempts = 0
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
 
     private var mediaProjection: MediaProjection? = null
     private val projectionCallback = object : MediaProjection.Callback() {
@@ -104,10 +108,16 @@ class LiveTranslateService : Service(), DebugStore.Listener {
     private var tvFloatTranscript: TextView? = null
     private var btnFloatMute: Button? = null
 
+    // Prefer IPv4 first so OkHttp doesn't stall on broken ISP IPv6 routes during reconnect
+    private val ipv4FirstDns = Dns { hostname ->
+        Dns.SYSTEM.lookup(hostname).sortedBy { if (it is Inet4Address) 0 else 1 }
+    }
+
     private val httpClient = OkHttpClient.Builder()
+        .dns(ipv4FirstDns)
         .readTimeout(0, TimeUnit.MILLISECONDS)
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .pingInterval(15, TimeUnit.SECONDS)
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .pingInterval(20, TimeUnit.SECONDS)
         .build()
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -180,6 +190,24 @@ class LiveTranslateService : Service(), DebugStore.Listener {
                 DebugStore.log("WakeLock acquire error: ${e.message}")
             }
         }
+        if (wifiLock == null) {
+            try {
+                val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    @Suppress("DEPRECATION")
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
+                wifiLock = wm.createWifiLock(mode, "Nexsus::LiveTranslateWifiLock").apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+                DebugStore.log("WifiLock acquired")
+            } catch (e: Exception) {
+                DebugStore.log("WifiLock acquire error: ${e.message}")
+            }
+        }
     }
 
     private fun releaseWakeLock() {
@@ -190,6 +218,13 @@ class LiveTranslateService : Service(), DebugStore.Listener {
             }
         } catch (_: Exception) {}
         wakeLock = null
+        try {
+            if (wifiLock?.isHeld == true) {
+                wifiLock?.release()
+                DebugStore.log("WifiLock released")
+            }
+        } catch (_: Exception) {}
+        wifiLock = null
     }
 
     private fun startInForeground() {
@@ -459,11 +494,13 @@ class LiveTranslateService : Service(), DebugStore.Listener {
 
         if (isReconnect) {
             DebugStore.setStatus("กำลังต่ออายุเซสชันอัตโนมัติ...", true)
-            DebugStore.log("Auto-reconnecting WebSocket to $actualModel (attempt ${reconnectAttempts + 1})...")
+            DebugStore.log("Auto-reconnecting WebSocket to $actualModel (attempt $reconnectAttempts)...")
         }
 
+        val prevWs = webSocket
+        webSocket = null
         try {
-            webSocket?.close(1000, "Reconnecting")
+            prevWs?.cancel()
         } catch (_: Exception) {}
 
         webSocket = httpClient.newWebSocket(request, object : WebSocketListener() {
@@ -471,7 +508,7 @@ class LiveTranslateService : Service(), DebugStore.Listener {
             private var rxAudioCount = 0
 
             override fun onOpen(ws: WebSocket, response: Response) {
-                if (!running.get()) {
+                if (ws !== webSocket || !running.get()) {
                     ws.close(1000, "Stopped")
                     return
                 }
@@ -540,10 +577,12 @@ class LiveTranslateService : Service(), DebugStore.Listener {
             }
 
             override fun onMessage(ws: WebSocket, text: String) {
+                if (ws !== webSocket) return
                 handleServerJson(text, ws)
             }
 
             override fun onMessage(ws: WebSocket, bytes: ByteString) {
+                if (ws !== webSocket) return
                 handleServerJson(bytes.utf8(), ws)
             }
 
@@ -651,6 +690,7 @@ class LiveTranslateService : Service(), DebugStore.Listener {
             }
 
             override fun onClosing(ws: WebSocket, code: Int, reason: String) {
+                if (ws !== webSocket) return
                 DebugStore.log("WebSocket onClosing: code=$code reason=$reason")
                 if (!running.get()) return
                 isWsReady.set(false)
@@ -691,6 +731,7 @@ class LiveTranslateService : Service(), DebugStore.Listener {
             }
 
             override fun onClosed(ws: WebSocket, code: Int, reason: String) {
+                if (ws !== webSocket) return
                 DebugStore.log("WebSocket onClosed: code=$code reason=$reason")
                 if (!running.get()) return
                 isWsReady.set(false)
@@ -706,6 +747,7 @@ class LiveTranslateService : Service(), DebugStore.Listener {
             }
 
             override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
+                if (ws !== webSocket) return
                 val codeInfo = response?.let { "HTTP ${it.code} ${it.message}" } ?: "no-http"
                 DebugStore.log("WebSocket onFailure ($codeInfo): ${t.message}")
                 if (running.get()) {
@@ -716,6 +758,10 @@ class LiveTranslateService : Service(), DebugStore.Listener {
                         stopSelf()
                         return
                     }
+                    // Clear stale/broken sockets from pool before retrying
+                    try {
+                        httpClient.connectionPool.evictAll()
+                    } catch (_: Exception) {}
                     reconnectAttempts++
                     val delay = (reconnectAttempts * 1000L).coerceAtMost(5000L)
                     DebugStore.setStatus("กำลังเชื่อมต่อใหม่ (รอบที่ $reconnectAttempts ใน ${delay}ms)...", true)
