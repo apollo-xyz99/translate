@@ -12,9 +12,9 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="18dp"
-        android:paddingTop="14dp"
-        android:paddingBottom="10dp">
+        android:paddingHorizontal="16dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="12dp">
 
         <LinearLayout
             android:layout_width="0dp"
@@ -34,8 +34,8 @@
                 android:id="@+id/tvBrandSub"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Live Trading Translator"
-                android:textSize="11.5sp" />
+                android:text="Gemini 3.5 Live Translate"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <TextView
@@ -43,9 +43,9 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:paddingHorizontal="12dp"
-            android:paddingVertical="5dp"
+            android:paddingVertical="6dp"
             android:text="Delay: -- ms"
-            android:textSize="11.5sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -62,7 +62,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:orientation="vertical"
-            android:paddingBottom="10dp">
+            android:paddingBottom="12dp">
 
             <!-- Hero Status Card -->
             <LinearLayout
@@ -70,7 +70,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="14dp">
+                android:padding="16dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -90,7 +90,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="พร้อมใช้งาน"
-                        android:textSize="13sp"
+                        android:textSize="14sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
@@ -98,35 +98,39 @@
                     android:id="@+id/tvActiveModelPill"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="Model: Gemini 3.5 Live Translate"
-                    android:textSize="11.5sp" />
+                    android:layout_marginTop="8dp"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="4dp"
+                    android:text="Gemini 3.5 Live Translate • ต่อเนื่องอัตโนมัติ"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_marginTop="16dp"
                     android:orientation="horizontal">
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnToggle"
                         android:layout_width="0dp"
-                        android:layout_height="50dp"
+                        android:layout_height="52dp"
                         android:layout_weight="1"
                         android:text="เริ่มแชร์เสียง &amp; พากย์ไทยสด"
                         android:textAllCaps="false"
-                        android:textSize="14sp"
+                        android:textSize="14.5sp"
                         android:textStyle="bold"
                         app:cornerRadius="14dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnMuteMain"
                         android:layout_width="wrap_content"
-                        android:layout_height="50dp"
+                        android:layout_height="52dp"
                         android:layout_marginStart="8dp"
+                        android:minWidth="88dp"
                         android:text="ปิดเสียง"
                         android:textAllCaps="false"
-                        android:textSize="12.5sp"
+                        android:textSize="13sp"
                         android:visibility="gone"
                         app:cornerRadius="14dp" />
                 </LinearLayout>
@@ -135,9 +139,9 @@
                     android:id="@+id/tvHint"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="10dp"
                     android:text="กดเริ่ม ➔ เลือก 'ทั้งหน้าจอ' ➔ สลับไปเปิด YouTube / IG ได้เลย"
-                    android:textSize="11sp" />
+                    android:textSize="11.5sp" />
             </LinearLayout>
 
             <!-- Bounded Live Transcript Card (Independent Scroll) -->
@@ -148,7 +152,7 @@
                 android:layout_marginTop="12dp"
                 android:layout_weight="1"
                 android:orientation="vertical"
-                android:padding="14dp">
+                android:padding="16dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -162,30 +166,30 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="คำแปลสด (Live Transcript)"
-                        android:textSize="13.5sp"
+                        android:textSize="14sp"
                         android:textStyle="bold" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnCopyTranscript"
                         style="@style/Widget.Material3.Button.TextButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="34dp"
-                        android:minWidth="0dp"
-                        android:paddingHorizontal="10dp"
+                        android:layout_height="44dp"
+                        android:minWidth="48dp"
+                        android:paddingHorizontal="12dp"
                         android:text="คัดลอก"
                         android:textAllCaps="false"
-                        android:textSize="12sp" />
+                        android:textSize="12.5sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnClearTranscript"
                         style="@style/Widget.Material3.Button.TextButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="34dp"
-                        android:minWidth="0dp"
-                        android:paddingHorizontal="10dp"
+                        android:layout_height="44dp"
+                        android:minWidth="48dp"
+                        android:paddingHorizontal="12dp"
                         android:text="ล้าง"
                         android:textAllCaps="false"
-                        android:textSize="12sp" />
+                        android:textSize="12.5sp" />
                 </LinearLayout>
 
                 <ScrollView
@@ -200,15 +204,15 @@
                         android:id="@+id/tvTranscript"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:lineSpacingExtra="4dp"
+                        android:lineSpacingExtra="5dp"
                         android:text="รอเสียงพูด..."
                         android:textIsSelectable="true"
-                        android:textSize="13.5sp" />
+                        android:textSize="14sp" />
                 </ScrollView>
             </LinearLayout>
         </LinearLayout>
 
-        <!-- PAGE 2: GLOSSARY & MODEL -->
+        <!-- PAGE 2: GLOSSARY & SETTINGS -->
         <ScrollView
             android:id="@+id/pageGlossary"
             android:layout_width="match_parent"
@@ -221,44 +225,28 @@
                 android:orientation="vertical"
                 android:paddingBottom="16dp">
 
-                <!-- Model & Tone Card -->
+                <!-- Tone & API Key Card -->
                 <LinearLayout
                     android:id="@+id/cardModel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="14dp">
+                    android:padding="16dp">
 
                     <TextView
                         android:id="@+id/tvModelSectionTitle"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="โมเดล &amp; สไตล์การแปล"
-                        android:textSize="14sp"
+                        android:text="สไตล์การแปล &amp; Gemini API Key"
+                        android:textSize="14.5sp"
                         android:textStyle="bold" />
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/tilModel"
-                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:hint="เลือกโมเดล Gemini Live">
-
-                        <AutoCompleteTextView
-                            android:id="@+id/dropModel"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:inputType="none"
-                            android:textSize="13sp" />
-                    </com.google.android.material.textfield.TextInputLayout>
 
                     <com.google.android.material.textfield.TextInputLayout
                         android:id="@+id/tilTone"
                         style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="12dp"
                         android:hint="โทนเสียงและสำนวนภาษาไทย">
 
                         <AutoCompleteTextView
@@ -266,7 +254,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:inputType="none"
-                            android:textSize="13sp" />
+                            android:textSize="13.5sp" />
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <com.google.android.material.textfield.TextInputLayout
@@ -274,8 +262,8 @@
                         style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:hint="Gemini API Key"
+                        android:layout_marginTop="12dp"
+                        android:hint="Gemini API Key (AIza...)"
                         app:endIconMode="password_toggle">
 
                         <com.google.android.material.textfield.TextInputEditText
@@ -283,7 +271,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:inputType="textPassword"
-                            android:textSize="13sp" />
+                            android:textSize="13.5sp" />
                     </com.google.android.material.textfield.TextInputLayout>
                 </LinearLayout>
 
@@ -294,7 +282,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
                     android:orientation="vertical"
-                    android:padding="14dp">
+                    android:padding="16dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -308,18 +296,18 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:text="ชุดคำศัพท์ที่ห้ามแปล (คงอังกฤษ)"
-                            android:textSize="14sp"
+                            android:textSize="14.5sp"
                             android:textStyle="bold" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnResetTerms"
                             style="@style/Widget.Material3.Button.TextButton"
                             android:layout_width="wrap_content"
-                            android:layout_height="34dp"
-                            android:minWidth="0dp"
+                            android:layout_height="44dp"
+                            android:minWidth="48dp"
                             android:text="ค่าเริ่มต้น"
                             android:textAllCaps="false"
-                            android:textSize="12sp" />
+                            android:textSize="12.5sp" />
                     </LinearLayout>
 
                     <TextView
@@ -328,14 +316,14 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
                         android:text="แตะเลือกหมวดหมู่เพื่อเติมคำศัพท์อัตโนมัติ"
-                        android:textSize="11.5sp" />
+                        android:textSize="12sp" />
 
                     <com.google.android.material.chip.ChipGroup
                         android:id="@+id/chipGroupModels"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        app:chipSpacingHorizontal="6dp">
+                        app:chipSpacingHorizontal="8dp">
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipIct"
@@ -373,57 +361,78 @@
                     <EditText
                         android:id="@+id/etTerms"
                         android:layout_width="match_parent"
-                        android:layout_height="120dp"
+                        android:layout_height="128dp"
                         android:layout_marginTop="8dp"
                         android:gravity="top|start"
                         android:hint="พิมพ์คำศัพท์เพิ่ม คั่นด้วยเครื่องหมายจุลภาค (,)"
                         android:inputType="textMultiLine"
                         android:padding="12dp"
-                        android:textSize="12.5sp" />
+                        android:textSize="13sp" />
                 </LinearLayout>
             </LinearLayout>
         </ScrollView>
 
-        <!-- PAGE 3: THEME, PERMISSIONS & LOGS -->
+        <!-- PAGE 3: THEME (60-30-10), PERMISSIONS & LOGS -->
         <LinearLayout
             android:id="@+id/pageSystem"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:orientation="vertical"
-            android:paddingBottom="10dp"
+            android:paddingBottom="12dp"
             android:visibility="gone">
 
-            <!-- Theme Selector Card -->
+            <!-- Visual 60-30-10 Theme Swatch Card -->
             <LinearLayout
                 android:id="@+id/cardTheme"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="14dp">
+                android:padding="16dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tvThemeTitle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="ธีมสี (สูตร 60-30-10)"
+                        android:textSize="14.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvThemeActiveLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Obsidian Gold"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
 
                 <TextView
-                    android:id="@+id/tvThemeTitle"
+                    android:id="@+id/tvThemeSub"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="ธีมสี (โหมดมืด / สว่าง)"
-                    android:textSize="13.5sp"
-                    android:textStyle="bold" />
+                    android:layout_marginTop="2dp"
+                    android:text="แตะเลือกโทนสีมืดหรือสว่าง เปลี่ยนทันทีทั้งแอปและปุ่มลอย"
+                    android:textSize="11.5sp" />
 
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/tilTheme"
-                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                <HorizontalScrollView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:hint="เลือกธีมแอป">
+                    android:layout_marginTop="12dp"
+                    android:scrollbars="none">
 
-                    <AutoCompleteTextView
-                        android:id="@+id/dropTheme"
-                        android:layout_width="match_parent"
+                    <LinearLayout
+                        android:id="@+id/themeSwatchContainer"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:inputType="none"
-                        android:textSize="13sp" />
-                </com.google.android.material.textfield.TextInputLayout>
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
             </LinearLayout>
 
             <!-- Permissions Card -->
@@ -431,43 +440,43 @@
                 android:id="@+id/cardPerms"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="12dp"
                 android:orientation="vertical"
-                android:padding="14dp">
+                android:padding="16dp">
 
                 <TextView
                     android:id="@+id/tvPermsTitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="สิทธิ์ปุ่มลอย &amp; กันระบบตัดแอป"
-                    android:textSize="13.5sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="10dp"
                     android:orientation="horizontal">
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnOverlayPerm"
                         android:layout_width="0dp"
-                        android:layout_height="42dp"
-                        android:layout_marginEnd="6dp"
+                        android:layout_height="48dp"
+                        android:layout_marginEnd="8dp"
                         android:layout_weight="1"
                         android:text="ปุ่มลอยทับแอป"
                         android:textAllCaps="false"
-                        android:textSize="12sp"
+                        android:textSize="12.5sp"
                         app:cornerRadius="12dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnBatteryPerm"
                         android:layout_width="0dp"
-                        android:layout_height="42dp"
+                        android:layout_height="48dp"
                         android:layout_weight="1"
                         android:text="ไม่จำกัดแบต"
                         android:textAllCaps="false"
-                        android:textSize="12sp"
+                        android:textSize="12.5sp"
                         app:cornerRadius="12dp" />
                 </LinearLayout>
             </LinearLayout>
@@ -477,10 +486,10 @@
                 android:id="@+id/cardLog"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="12dp"
                 android:layout_weight="1"
                 android:orientation="vertical"
-                android:padding="14dp">
+                android:padding="16dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -494,30 +503,30 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="Debug Log"
-                        android:textSize="13.5sp"
+                        android:textSize="14sp"
                         android:textStyle="bold" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnCopyLog"
                         style="@style/Widget.Material3.Button.TextButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="34dp"
-                        android:minWidth="0dp"
-                        android:paddingHorizontal="10dp"
+                        android:layout_height="44dp"
+                        android:minWidth="48dp"
+                        android:paddingHorizontal="12dp"
                         android:text="คัดลอก Log"
                         android:textAllCaps="false"
-                        android:textSize="12sp" />
+                        android:textSize="12.5sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnClearLog"
                         style="@style/Widget.Material3.Button.TextButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="34dp"
-                        android:minWidth="0dp"
-                        android:paddingHorizontal="10dp"
+                        android:layout_height="44dp"
+                        android:minWidth="48dp"
+                        android:paddingHorizontal="12dp"
                         android:text="ล้าง"
                         android:textAllCaps="false"
-                        android:textSize="12sp" />
+                        android:textSize="12.5sp" />
                 </LinearLayout>
 
                 <ScrollView
@@ -535,7 +544,7 @@
                         android:fontFamily="monospace"
                         android:text="ยังไม่มี Log..."
                         android:textIsSelectable="true"
-                        android:textSize="11sp" />
+                        android:textSize="11.5sp" />
                 </ScrollView>
             </LinearLayout>
         </LinearLayout>

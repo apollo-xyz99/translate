@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
@@ -17,6 +18,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.Gravity
 import android.view.View
 import android.view.WindowInsetsController
 import android.widget.ArrayAdapter
@@ -37,16 +39,7 @@ import com.google.android.material.textfield.TextInputLayout
 
 class MainActivity : AppCompatActivity(), DebugStore.Listener {
 
-    private data class ModelChoice(val title: String, val id: String)
     private data class ToneChoice(val title: String, val instruction: String)
-
-    private val modelChoices = listOf(
-        ModelChoice("Gemini 3.5 Live Translate (แนะนำ • พากย์สด)", "models/gemini-3.5-live-translate-preview"),
-        ModelChoice("Gemini 2.5 Flash Native Audio", "models/gemini-2.5-flash-native-audio-preview-09-2025"),
-        ModelChoice("Gemini Live 2.5 Flash", "models/gemini-live-2.5-flash-preview"),
-        ModelChoice("OpenAI GPT-4o Realtime (ใช้ OpenAI Key)", "openai:gpt-4o-realtime-preview"),
-        ModelChoice("OpenAI GPT Realtime Mini (ไวกว่า • OpenAI Key)", "openai:gpt-4o-mini-realtime-preview")
-    )
 
     private val toneChoices = listOf(
         ToneChoice(
@@ -99,8 +92,6 @@ class MainActivity : AppCompatActivity(), DebugStore.Listener {
     // Page 2
     private lateinit var cardModel: LinearLayout
     private lateinit var tvModelSectionTitle: TextView
-    private lateinit var tilModel: TextInputLayout
-    private lateinit var dropModel: AutoCompleteTextView
     private lateinit var tilTone: TextInputLayout
     private lateinit var dropTone: AutoCompleteTextView
     private lateinit var tilApiKey: TextInputLayout
@@ -118,8 +109,9 @@ class MainActivity : AppCompatActivity(), DebugStore.Listener {
     // Page 3
     private lateinit var cardTheme: LinearLayout
     private lateinit var tvThemeTitle: TextView
-    private lateinit var tilTheme: TextInputLayout
-    private lateinit var dropTheme: AutoCompleteTextView
+    private lateinit var tvThemeActiveLabel: TextView
+    private lateinit var tvThemeSub: TextView
+    private lateinit var themeSwatchContainer: LinearLayout
     private lateinit var cardPerms: LinearLayout
     private lateinit var tvPermsTitle: TextView
     private lateinit var btnOverlayPerm: MaterialButton
@@ -132,7 +124,6 @@ class MainActivity : AppCompatActivity(), DebugStore.Listener {
     private lateinit var tvLog: TextView
 
     private val prefs by lazy { getSharedPreferences("nexsus_prefs_v2", Context.MODE_PRIVATE) }
-    private var selectedModelIdx = 0
     private var selectedToneIdx = 0
     private var currentTheme = ThemeManager.themes.first()
     private var pulseAnim: ObjectAnimator? = null
@@ -161,7 +152,6 @@ class MainActivity : AppCompatActivity(), DebugStore.Listener {
                     putExtra(LiveTranslateService.EXTRA_RESULT_DATA, result.data)
                     putExtra(LiveTranslateService.EXTRA_API_KEY, etApiKey.text?.toString().orEmpty().trim())
                     putExtra(LiveTranslateService.EXTRA_PROMPT, buildFullPrompt())
-                    putExtra(LiveTranslateService.EXTRA_MODEL, modelChoices[selectedModelIdx].id)
                 }
                 ContextCompat.startForegroundService(this, svcIntent)
             } else {
@@ -177,7 +167,7 @@ class MainActivity : AppCompatActivity(), DebugStore.Listener {
         setupChipsAndButtons()
         setupBottomNav()
 
-        currentTheme = ThemeManager.byId(prefs.getString("theme_id", "pastel_violet"))
+        currentTheme = ThemeManager.byId(prefs.getString("theme_id", "obsidian_gold"))
         applyTheme(currentTheme)
     }
 
@@ -208,8 +198,6 @@ class MainActivity : AppCompatActivity(), DebugStore.Listener {
 
         cardModel = findViewById(R.id.cardModel)
         tvModelSectionTitle = findViewById(R.id.tvModelSectionTitle)
-        tilModel = findViewById(R.id.tilModel)
-        dropModel = findViewById(R.id.dropModel)
         tilTone = findViewById(R.id.tilTone)
         dropTone = findViewById(R.id.dropTone)
         tilApiKey = findViewById(R.id.tilApiKey)
@@ -226,8 +214,9 @@ class MainActivity : AppCompatActivity(), DebugStore.Listener {
 
         cardTheme = findViewById(R.id.cardTheme)
         tvThemeTitle = findViewById(R.id.tvThemeTitle)
-        tilTheme = findViewById(R.id.tilTheme)
-        dropTheme = findViewById(R.id.dropTheme)
+        tvThemeActiveLabel = findViewById(R.id.tvThemeActiveLabel)
+        tvThemeSub = findViewById(R.id.tvThemeSub)
+        themeSwatchContainer = findViewById(R.id.themeSwatchContainer)
         cardPerms = findViewById(R.id.cardPerms)
         tvPermsTitle = findViewById(R.id.tvPermsTitle)
         btnOverlayPerm = findViewById(R.id.btnOverlayPerm)
@@ -241,20 +230,6 @@ class MainActivity : AppCompatActivity(), DebugStore.Listener {
     }
 
     private fun setupDropdowns() {
-        selectedModelIdx = prefs.getInt("model_idx", 0).coerceIn(0, modelChoices.lastIndex)
-        val modelTitles = modelChoices.map { it.title }
-        dropModel.setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_1, modelTitles))
-        dropModel.setText(modelTitles[selectedModelIdx], false)
-        dropModel.setOnItemClickListener { _, _, pos, _ ->
-            selectedModelIdx = pos
-            savePrefs()
-            tvActiveModelPill.text = "Model: ${modelChoices[pos].title}"
-            val isOpenAi = modelChoices[pos].id.startsWith("openai:")
-            tilApiKey.hint = if (isOpenAi) "OpenAI API Key (sk-...)" else "Gemini API Key (AIza...)"
-        }
-        tvActiveModelPill.text = "Model: ${modelChoices[selectedModelIdx].title}"
-        tilApiKey.hint = if (modelChoices[selectedModelIdx].id.startsWith("openai:")) "OpenAI API Key (sk-...)" else "Gemini API Key (AIza...)"
-
         selectedToneIdx = prefs.getInt("tone_idx", 0).coerceIn(0, toneChoices.lastIndex)
         val toneTitles = toneChoices.map { it.title }
         dropTone.setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_1, toneTitles))
@@ -263,16 +238,80 @@ class MainActivity : AppCompatActivity(), DebugStore.Listener {
             selectedToneIdx = pos
             savePrefs()
         }
+    }
 
-        val themeLabels = ThemeManager.themes.map { it.label }
-        val savedThemeIdx = ThemeManager.themes.indexOfFirst { it.id == prefs.getString("theme_id", "pastel_violet") }
-            .coerceAtLeast(0)
-        dropTheme.setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_1, themeLabels))
-        dropTheme.setText(themeLabels[savedThemeIdx], false)
-        dropTheme.setOnItemClickListener { _, _, pos, _ ->
-            currentTheme = ThemeManager.themes[pos]
-            prefs.edit().putString("theme_id", currentTheme.id).apply()
-            applyTheme(currentTheme)
+    private fun buildThemeSwatches() {
+        themeSwatchContainer.removeAllViews()
+        val d = resources.displayMetrics.density
+        val cardW = (116 * d).toInt()
+        val gap = (10 * d).toInt()
+        val pad = (10 * d).toInt()
+        val barH = (28 * d).toInt()
+
+        for (theme in ThemeManager.themes) {
+            val isSelected = theme.id == currentTheme.id
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(pad, pad, pad, pad)
+                background = ThemeManager.roundedBox(
+                    fillColor = theme.card,
+                    strokeColor = if (isSelected) theme.accent else theme.cardBorder,
+                    radiusDp = 14f,
+                    density = d,
+                    strokeWidthDp = if (isSelected) 2.5f else 1f
+                )
+                layoutParams = LinearLayout.LayoutParams(cardW, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = gap
+                }
+                contentDescription = "ธีม ${theme.label}"
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    currentTheme = theme
+                    prefs.edit().putString("theme_id", theme.id).apply()
+                    applyTheme(theme)
+                }
+            }
+
+            // 60-30-10 proportional color preview bar
+            val bar = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, barH)
+            }
+            fun segment(color: Int, weight: Float, leftRadius: Float = 0f, rightRadius: Float = 0f): View =
+                View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, weight)
+                    background = GradientDrawable().apply {
+                        setColor(color)
+                        val lr = leftRadius * d
+                        val rr = rightRadius * d
+                        cornerRadii = floatArrayOf(lr, lr, rr, rr, rr, rr, lr, lr)
+                    }
+                }
+            bar.addView(segment(theme.bg, 6f, leftRadius = 8f))
+            bar.addView(segment(theme.accentSoft, 3f))
+            bar.addView(segment(theme.accent, 1f, rightRadius = 8f))
+            card.addView(bar)
+
+            val title = TextView(this).apply {
+                text = theme.label
+                textSize = 11.5f
+                setTextColor(theme.textPrimary)
+                maxLines = 1
+                setPadding(0, (8 * d).toInt(), 0, 0)
+            }
+            card.addView(title)
+
+            val modeTag = TextView(this).apply {
+                text = if (theme.isDark) "โหมดมืด" else "โหมดสว่าง"
+                textSize = 10f
+                gravity = Gravity.START
+                setTextColor(if (isSelected) theme.accent else theme.textSecondary)
+                setPadding(0, (2 * d).toInt(), 0, 0)
+            }
+            card.addView(modeTag)
+
+            themeSwatchContainer.addView(card)
         }
     }
 
@@ -367,9 +406,9 @@ class MainActivity : AppCompatActivity(), DebugStore.Listener {
             if (p == target) {
                 if (p.visibility != View.VISIBLE) {
                     p.alpha = 0f
-                    p.translationY = 18f
+                    p.translationY = 14f
                     p.visibility = View.VISIBLE
-                    p.animate().alpha(1f).translationY(0f).setDuration(180).start()
+                    p.animate().alpha(1f).translationY(0f).setDuration(160).start()
                 }
             } else {
                 p.visibility = View.GONE
@@ -398,12 +437,15 @@ class MainActivity : AppCompatActivity(), DebugStore.Listener {
         val d = resources.displayMetrics.density
         rootContainer.setBackgroundColor(t.bg)
 
-        // Status bar color & icon contrast
+        // Status & navigation bar contrast
         window.statusBarColor = t.bg
+        window.navigationBarColor = t.navBg
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
             window.insetsController?.setSystemBarsAppearance(
-                if (t.isDark) 0 else WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
-                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                if (t.isDark) 0 else lightBars,
+                lightBars
             )
         }
 
@@ -422,7 +464,8 @@ class MainActivity : AppCompatActivity(), DebugStore.Listener {
             inp.background = ThemeManager.roundedBox(t.inputBg, t.cardBorder, 12f, d)
         }
 
-        tvActiveModelPill.setTextColor(t.textSecondary)
+        tvActiveModelPill.background = ThemeManager.roundedBox(t.accentSoft, t.cardBorder, 999f, d)
+        tvActiveModelPill.setTextColor(t.accent)
         tvHint.setTextColor(t.textSecondary)
         tvTranscriptTitle.setTextColor(t.textPrimary)
         tvTranscript.setTextColor(t.textPrimary)
@@ -432,19 +475,41 @@ class MainActivity : AppCompatActivity(), DebugStore.Listener {
         etTerms.setTextColor(t.textPrimary)
         etTerms.setHintTextColor(t.textSecondary)
         tvThemeTitle.setTextColor(t.textPrimary)
+        tvThemeActiveLabel.text = t.label
+        tvThemeActiveLabel.setTextColor(t.accent)
+        tvThemeSub.setTextColor(t.textSecondary)
         tvPermsTitle.setTextColor(t.textPrimary)
         tvLogTitle.setTextColor(t.textPrimary)
         tvLog.setTextColor(t.textSecondary)
 
         etApiKey.setTextColor(t.textPrimary)
-        dropModel.setTextColor(t.textPrimary)
         dropTone.setTextColor(t.textPrimary)
-        dropTheme.setTextColor(t.textPrimary)
 
-        val textInputs = listOf(tilModel, tilTone, tilApiKey, tilTheme)
+        val textInputs = listOf(tilTone, tilApiKey)
         for (til in textInputs) {
             til.boxStrokeColor = t.accent
             til.defaultHintTextColor = ColorStateList.valueOf(t.textSecondary)
+            til.setEndIconTintList(ColorStateList.valueOf(t.textSecondary))
+        }
+
+        // Theme glossary filter chips so they adapt cleanly to dark & light themes
+        val chipBg = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(t.accentSoft, t.inputBg)
+        )
+        val chipStroke = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(t.accent, t.cardBorder)
+        )
+        val chipText = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(t.accent, t.textSecondary)
+        )
+        for (chip in listOf(chipIct, chipTtfm, chipGxt, chipVtrades)) {
+            chip.chipBackgroundColor = chipBg
+            chip.chipStrokeColor = chipStroke
+            chip.setTextColor(chipText)
+            chip.checkedIconTint = ColorStateList.valueOf(t.accent)
         }
 
         btnMuteMain.backgroundTintList = ColorStateList.valueOf(t.accentSoft)
@@ -467,7 +532,9 @@ class MainActivity : AppCompatActivity(), DebugStore.Listener {
         )
         bottomNav.itemIconTintList = navColors
         bottomNav.itemTextColor = navColors
+        bottomNav.itemActiveIndicatorColor = ColorStateList.valueOf(t.accentSoft)
 
+        buildThemeSwatches()
         onStateChanged()
     }
 
@@ -526,14 +593,13 @@ class MainActivity : AppCompatActivity(), DebugStore.Listener {
         prefs.edit()
             .putString("api_key", etApiKey.text?.toString().orEmpty().trim())
             .putString("terms", etTerms.text.toString())
-            .putInt("model_idx", selectedModelIdx)
             .putInt("tone_idx", selectedToneIdx)
             .apply()
     }
 
     private fun startFlow() {
         if (etApiKey.text?.toString().orEmpty().trim().isEmpty()) {
-            Toast.makeText(this, "กรุณาใส่ Gemini API Key ในแท็บ 'ศัพท์ & โมเดล' ก่อน", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "กรุณาใส่ Gemini API Key ในแท็บ 'ศัพท์ & ตั้งค่า' ก่อน", Toast.LENGTH_LONG).show()
             bottomNav.selectedItemId = R.id.nav_glossary
             return
         }
@@ -589,11 +655,13 @@ class MainActivity : AppCompatActivity(), DebugStore.Listener {
         if (DebugStore.isRunning) {
             btnToggle.text = "หยุดแปลสด"
             btnToggle.backgroundTintList = ColorStateList.valueOf(currentTheme.danger)
+            btnToggle.setTextColor(Color.WHITE)
             btnMuteMain.visibility = View.VISIBLE
             btnMuteMain.text = if (DebugStore.isMuted) "เปิดเสียง" else "ปิดเสียง"
         } else {
             btnToggle.text = "เริ่มแชร์เสียง & พากย์ไทยสด"
             btnToggle.backgroundTintList = ColorStateList.valueOf(currentTheme.accent)
+            btnToggle.setTextColor(currentTheme.onAccent)
             btnMuteMain.visibility = View.GONE
         }
     }

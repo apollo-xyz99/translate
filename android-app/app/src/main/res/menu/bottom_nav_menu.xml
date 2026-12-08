@@ -7,9 +7,9 @@
     <item
         android:id="@+id/nav_glossary"
         android:icon="@android:drawable/ic_menu_edit"
-        android:title="ศัพท์ &amp; โมเดล" />
+        android:title="ศัพท์ &amp; ตั้งค่า" />
     <item
         android:id="@+id/nav_system"
         android:icon="@android:drawable/ic_menu_manage"
-        android:title="ธีม &amp; Log" />
+        android:title="ธีม &amp; ระบบ" />
 </menu>
